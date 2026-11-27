@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_colors.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/captcha_field.dart';
 import '../pro/dashboard_pro.dart';
 import 'forgot_password_page.dart';
 import 'home_client.dart';
@@ -22,6 +23,8 @@ class _LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  final _captchaKey = GlobalKey<CaptchaFieldState>();
+  bool _remember = false;
 
   @override
   void dispose() {
@@ -48,21 +51,23 @@ class _LoginPageState extends State<LoginPage> {
   /// The role stored in the database decides which space opens.
   void _goHome(User user) {
     final Widget page =
-    user.role == UserRole.pro ? const DashboardPro() : const HomeClient();
+        user.role == UserRole.pro ? const DashboardPro() : const HomeClient();
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute(builder: (_) => page),
-          (route) => false,
+      (route) => false,
     );
   }
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
-    final ok = await auth.signIn(_emailCtrl.text, _passCtrl.text);
+    final ok = await auth.signIn(_emailCtrl.text, _passCtrl.text,
+        remember: _remember);
     if (!mounted) return;
     if (ok) {
       _goHome(auth.user!);
     } else {
+      _captchaKey.currentState?.refresh();
       _snack(auth.error ?? 'Erreur');
     }
   }
@@ -137,21 +142,43 @@ class _LoginPageState extends State<LoginPage> {
                             controller: _passCtrl,
                             hint: 'Mot de passe',
                             isPassword: true,
-                            textInputAction: TextInputAction.done,
+                            textInputAction: TextInputAction.next,
                             validator: _validatePassword,
                           ),
+                          const SizedBox(height: 8),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              InkWell(
+                                onTap: () =>
+                                    setState(() => _remember = !_remember),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Checkbox(
+                                      value: _remember,
+                                      activeColor: AppColors.primary,
+                                      visualDensity: VisualDensity.compact,
+                                      onChanged: (v) => setState(
+                                          () => _remember = v ?? false),
+                                    ),
+                                    Text('Rester connecté',
+                                        style: textTheme.bodyMedium),
+                                  ],
+                                ),
+                              ),
+                              GestureDetector(
+                                onTap: _openForgotPassword,
+                                child: Text('Mot de passe oublié ?',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                        color: AppColors.primary,
+                                        fontWeight: FontWeight.w700)),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          CaptchaField(key: _captchaKey),
                         ],
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: GestureDetector(
-                        onTap: _openForgotPassword,
-                        child: Text('Mot de passe oublié ?',
-                            style: textTheme.bodyMedium?.copyWith(
-                                color: AppColors.primary,
-                                fontWeight: FontWeight.w700)),
                       ),
                     ),
                     const SizedBox(height: 20),

@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/app_button.dart';
 import '../../widgets/app_colors.dart';
 import '../../widgets/app_text_field.dart';
+import '../../widgets/captcha_field.dart';
 
 /// Returns the created [User] to the login page with Navigator.pop.
 class RegisterPage extends StatefulWidget {
@@ -22,6 +23,7 @@ class _RegisterPageState extends State<RegisterPage> {
   final _passCtrl = TextEditingController();
   final _confirmCtrl = TextEditingController();
   UserRole _role = UserRole.client;
+  final _captchaKey = GlobalKey<CaptchaFieldState>();
 
   @override
   void dispose() {
@@ -60,6 +62,7 @@ class _RegisterPageState extends State<RegisterPage> {
     if (ok) {
       Navigator.of(context).pop(auth.user);
     } else {
+      _captchaKey.currentState?.refresh();
       ScaffoldMessenger.of(context)
           .showSnackBar(SnackBar(content: Text(auth.error ?? 'Erreur')));
     }
@@ -143,11 +146,13 @@ class _RegisterPageState extends State<RegisterPage> {
                       controller: _confirmCtrl,
                       hint: 'Confirmer le mot de passe',
                       isPassword: true,
-                      textInputAction: TextInputAction.done,
+                      textInputAction: TextInputAction.next,
                       validator: (v) => v != _passCtrl.text
                           ? 'Les mots de passe ne correspondent pas.'
                           : null,
                     ),
+                    const SizedBox(height: 16),
+                    CaptchaField(key: _captchaKey),
                   ],
                 ),
               ),

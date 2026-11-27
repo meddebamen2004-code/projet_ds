@@ -68,7 +68,7 @@ class AuthService {
   /// Two test accounts created the first time the database is empty.
   Future<void> _seedDemoAccounts(Database db) async {
     final count =
-    Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM users'));
+        Sqflite.firstIntValue(await db.rawQuery('SELECT COUNT(*) FROM users'));
     if (count == 0) {
       await _insert(db, 'Client Demo', 'client@demo.com', '123456', UserRole.client);
       await _insert(db, 'Pro Demo', 'pro@demo.com', '123456', UserRole.pro);
@@ -145,5 +145,13 @@ class AuthService {
       whereArgs: [normalized],
     );
     _resetCodes.remove(normalized);
+  }
+
+  /// Used to restore the session of a remembered user.
+  Future<User?> getUserById(int id) async {
+    final db = await _db;
+    final rows =
+        await db.query('users', where: 'id = ?', whereArgs: [id], limit: 1);
+    return rows.isEmpty ? null : User.fromMap(rows.first);
   }
 }
