@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'models/user.dart';
 import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
+import 'providers/pro_provider.dart';
 import 'views/client/home_client.dart';
 import 'views/client/login_page.dart';
 import 'views/pro/dashboard_pro.dart';
@@ -38,6 +39,7 @@ class ServiceBookingApp extends StatelessWidget {
       providers: [
         ChangeNotifierProvider(create: (_) => AuthProvider()..restoreSession()),
         ChangeNotifierProvider(create: (_) => BookingProvider()),
+        ChangeNotifierProvider(create: (_) => ProProvider()),
       ],
       child: MaterialApp(
         title: 'DEVMOB-ServiceBooking',

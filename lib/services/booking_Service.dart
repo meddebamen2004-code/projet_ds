@@ -1,5 +1,6 @@
 import 'package:sqflite/sqflite.dart';
 
+import '../models/availability.dart';
 import '../models/coupon.dart';
 import '../models/reservation.dart';
 import '../models/service.dart';
@@ -9,6 +10,19 @@ import 'database_service.dart';
 class BookingException implements Exception {
   final String message;
   BookingException(this.message);
+}
+
+/// Statistiques de la semaine affichées sur le dashboard du professionnel.
+class ProStats {
+  final int reservations; // nombre de réservations cette semaine
+  final double revenue; // revenus de la semaine (DT)
+  final List<int> perDay; // réservations de lundi (0) à dimanche (6)
+
+  const ProStats({
+    this.reservations = 0,
+    this.revenue = 0,
+    this.perDay = const [0, 0, 0, 0, 0, 0, 0],
+  });
 }
 
 /// Toutes les requêtes SQL liées aux services, réservations et codes promo.
@@ -301,5 +315,141 @@ class BookingService {
     final db = await _db;
     await db.update('reservations', {'status': status},
         where: 'id = ?', whereArgs: [reservationId]);
+  }
+
+  // =====================================================================
+  //                        PARTIE PROFESSIONNEL
+  // =====================================================================
+
+  /// Les services créés par ce professionnel.
+  Future<List<Service>> getProServices(int proId) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+        '$_serviceSelect WHERE s.pro_id = ? ORDER BY s.name', [proId]);
+    return rows.map(Service.fromMap).toList();
+  }
+
+  /// Ajoute un service (id == null) ou modifie un service existant.
+  Future<void> saveService(Service service) async {
+    final db = await _db;
+    if (service.id == null) {
+      await db.insert('services', service.toMap());
+    } else {
+      await db.update('services', service.toMap(),
+          where: 'id = ?', whereArgs: [service.id]);
+    }
+  }
+
+  /// Supprime un service, sauf s'il a déjà des réservations.
+  Future<void> deleteService(int id) async {
+    final db = await _db;
+    final used = Sqflite.firstIntValue(await db.rawQuery(
+            'SELECT COUNT(*) FROM reservations WHERE service_id = ?', [id])) ??
+        0;
+    if (used > 0) {
+      throw BookingException(
+          'Ce service a déjà des réservations : il ne peut pas être supprimé.');
+    }
+    await db.delete('favorites', where: 'service_id = ?', whereArgs: [id]);
+    await db.delete('services', where: 'id = ?', whereArgs: [id]);
+  }
+
+  /// Les disponibilités : retourne toujours 7 jours (lundi à dimanche).
+  Future<List<Availability>> getAvailabilities(int proId) async {
+    final db = await _db;
+    final rows = await db
+        .query('availabilities', where: 'pro_id = ?', whereArgs: [proId]);
+    final saved = <int, Availability>{
+      for (final r in rows) (r['weekday'] as int): Availability.fromMap(r)
+    };
+    return [
+      for (var day = 1; day <= 7; day++) saved[day] ?? Availability(weekday: day)
+    ];
+  }
+
+  /// Enregistre les 7 jours (REPLACE = écrase la ligne existante du même jour).
+  Future<void> saveAvailabilities(int proId, List<Availability> items) async {
+    final db = await _db;
+    for (final a in items) {
+      await db.insert(
+        'availabilities',
+        {
+          'pro_id': proId,
+          'weekday': a.weekday,
+          'start_time': a.startTime,
+          'end_time': a.endTime,
+          'active': a.active ? 1 : 0,
+        },
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
+  }
+
+  // ----------------------------------------------------- codes promo du pro
+
+  Future<List<Coupon>> getProCoupons(int proId) async {
+    final db = await _db;
+    final rows = await db.query('coupons',
+        where: 'pro_id = ?', whereArgs: [proId], orderBy: 'id DESC');
+    return rows.map(Coupon.fromMap).toList();
+  }
+
+  Future<void> addCoupon(Coupon coupon) async {
+    final db = await _db;
+    try {
+      await db.insert('coupons', coupon.toMap());
+    } on DatabaseException catch (e) {
+      if (e.isUniqueConstraintError()) {
+        throw BookingException('Ce code existe déjà.');
+      }
+      rethrow;
+    }
+  }
+
+  Future<void> setCouponActive(int id, bool active) async {
+    final db = await _db;
+    await db.update('coupons', {'active': active ? 1 : 0},
+        where: 'id = ?', whereArgs: [id]);
+  }
+
+  Future<void> deleteCoupon(int id) async {
+    final db = await _db;
+    await db.delete('coupons', where: 'id = ?', whereArgs: [id]);
+  }
+
+  // ------------------------------------------------- réservations du pro
+
+  /// Toutes les réservations faites sur les services de ce professionnel.
+  Future<List<Reservation>> getProReservations(int proId) async {
+    final db = await _db;
+    final rows = await db.rawQuery(
+        '$_reservationSelect WHERE s.pro_id = ? ORDER BY r.date DESC, r.time DESC',
+        [proId]);
+    return rows.map(Reservation.fromMap).toList();
+  }
+
+  /// Statistiques de la semaine en cours (du lundi au dimanche).
+  Future<ProStats> getProStats(int proId) async {
+    final db = await _db;
+    final now = DateTime.now();
+    final monday = DateTime(now.year, now.month, now.day)
+        .subtract(Duration(days: now.weekday - 1));
+    final sunday = monday.add(const Duration(days: 6));
+
+    final rows = await db.rawQuery(
+        'SELECT r.date, r.total FROM reservations r '
+        'JOIN services s ON s.id = r.service_id '
+        'WHERE s.pro_id = ? AND r.date BETWEEN ? AND ? AND r.status != ?',
+        [proId, dateKey(monday), dateKey(sunday), ReservationStatus.cancelled]);
+
+    final perDay = List<int>.filled(7, 0);
+    var revenue = 0.0;
+    for (final r in rows) {
+      final day = DateTime.parse(r['date'] as String);
+      perDay[day.weekday - 1]++; // lundi = case 0
+      revenue += (r['total'] as num).toDouble();
+    }
+    return ProStats(
+        reservations: rows.length, revenue: revenue, perDay: perDay);
   }
 }
