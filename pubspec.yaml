@@ -41,6 +41,9 @@ dependencies:
   path: ^1.9.1
   crypto: ^3.0.8
   flutter_secure_storage: ^11.2.0
+  table_calendar: ^3.3.0
+  flutter_rating_bar: ^4.0.1
+  intl: ^0.20.3
 
 dev_dependencies:
   flutter_test:

@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:provider/provider.dart';
 
 import 'models/user.dart';
 import 'providers/auth_provider.dart';
+import 'providers/booking_provider.dart';
 import 'views/client/home_client.dart';
 import 'views/client/login_page.dart';
 import 'views/pro/dashboard_pro.dart';
 import 'widgets/app_colors.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // Nécessaire pour afficher le calendrier et les dates en français
+  await initializeDateFormatting('fr_FR');
   runApp(const ServiceBookingApp());
 }
 
@@ -28,8 +33,12 @@ class ServiceBookingApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ChangeNotifierProvider(
-      create: (_) => AuthProvider()..restoreSession(),
+    // Les "providers" sont disponibles dans toute l'application
+    return MultiProvider(
+      providers: [
+        ChangeNotifierProvider(create: (_) => AuthProvider()..restoreSession()),
+        ChangeNotifierProvider(create: (_) => BookingProvider()),
+      ],
       child: MaterialApp(
         title: 'DEVMOB-ServiceBooking',
         debugShowCheckedModeBanner: false,
@@ -40,8 +49,8 @@ class ServiceBookingApp extends StatelessWidget {
   }
 }
 
-/// First screen: waits for the saved session, then opens the right space
-/// (client or pro) for a remembered user, or the login page otherwise.
+/// Premier écran : attend la lecture de la session sauvegardée, puis ouvre
+/// l'espace client ou pro d'un utilisateur mémorisé, sinon la connexion.
 class _Root extends StatelessWidget {
   const _Root();
 
